@@ -1068,36 +1068,36 @@
       Only the sentence is shown to participants; condition IDs are saved for analysis.
     */
     const CONTEXT_CONDITION_IDS = [
-      "neutral",
-      "single",
+      "ordinary_period",
+      "seeking_relationship",
       "about_to_marry",
       "financial_difficulty",
       "health_problem"
     ];
 
     const contextConditionTexts = {
-      neutral: {
-        tr: "Bu fincan, mevcut yaşam durumu hakkında ek bilgi verilmeyen birine ait.",
-        en: "This cup belongs to someone whose current life situation has not been described.",
-        ko: "이 잔은 현재 생활 상황에 대한 추가 정보가 제공되지 않은 사람의 것입니다."
+      ordinary_period: {
+        tr: "Bu bardak sıradan bir dönemden geçen birine ait.",
+        en: "This cup belongs to someone going through an ordinary period in life.",
+        ko: "이 잔은 평범한 시기를 보내고 있는 사람의 것입니다."
       },
-      single: {
-        tr: "Bu fincan şu anda bekar olan birine ait.",
-        en: "This cup belongs to someone who is currently single.",
-        ko: "이 잔은 현재 미혼인 사람의 것입니다."
+      seeking_relationship: {
+        tr: "Bu bardak romantik bir ilişki arayan birine ait.",
+        en: "This cup belongs to someone who is looking for a romantic relationship.",
+        ko: "이 잔은 연애 관계를 찾고 있는 사람의 것입니다."
       },
       about_to_marry: {
-        tr: "Bu fincan yakında evlenmek üzere olan birine ait.",
+        tr: "Bu bardak yakında evlenecek birine ait.",
         en: "This cup belongs to someone who is about to get married.",
-        ko: "이 잔은 곧 결혼할 예정인 사람의 것입니다."
+        ko: "이 잔은 곧 결혼할 사람의 것입니다."
       },
       financial_difficulty: {
-        tr: "Bu fincan şu anda maddi zorluk yaşayan birine ait.",
+        tr: "Bu bardak şu anda maddi zorluk yaşayan birine ait.",
         en: "This cup belongs to someone who is currently experiencing financial difficulties.",
         ko: "이 잔은 현재 경제적 어려움을 겪고 있는 사람의 것입니다."
       },
       health_problem: {
-        tr: "Bu fincan şu anda bir sağlık sorunu yaşayan birine ait.",
+        tr: "Bu bardak şu anda bir sağlık sorunu yaşayan birine ait.",
         en: "This cup belongs to someone who is currently dealing with a health problem.",
         ko: "이 잔은 현재 건강 문제를 겪고 있는 사람의 것입니다."
       }
@@ -1549,6 +1549,8 @@
 
         condition_order: conditionOrder,
 
+        condition_counts: countConditionOccurrences(conditionOrder),
+
         trial_plan: trialPlan,
 
         trials: trialResults
@@ -1715,6 +1717,9 @@
 
         condition_order:
           conditionOrder,
+
+        condition_counts:
+          countConditionOccurrences(conditionOrder),
 
         trial_plan:
           trialPlan,
@@ -1937,7 +1942,7 @@
         previous_study_version_participation: previousStudy,
         naive_to_previous_study_version: previousStudy === "no",
         consent_given: true,
-        study_version: "context_priors_v4_previous_version_question",
+        study_version: "context_priors_v5_verified_balancing",
         context_design: "within_subjects_balanced_5_conditions_x2",
         randomization_scheme: "images_shuffled_and_conditions_shuffled_independently_then_paired_by_trial_index",
         study_started_at_utc: new Date().toISOString()
@@ -1972,6 +1977,13 @@
       imageOrder = shuffle(imageOrder);
       conditionOrder = buildBalancedConditionOrder(TOTAL_IMAGES);
       trialPlan = buildTrialPlan(imageOrder, conditionOrder);
+
+      console.table(trialPlan);
+      console.log(
+        "Verified context counts:",
+        countConditionOccurrences(conditionOrder)
+      );
+
       currentTrialIndex = 0;
       trialResults = [];
       experimentInProgress = true;
@@ -1986,13 +1998,38 @@
     }
 
     function buildBalancedConditionOrder(totalTrials) {
-      const order = [];
+      const repetitionsPerCondition = totalTrials / CONTEXT_CONDITION_IDS.length;
 
-      while (order.length < totalTrials) {
-        order.push(...shuffle(CONTEXT_CONDITION_IDS));
+      if (!Number.isInteger(repetitionsPerCondition)) {
+        throw new Error(
+          "TOTAL_IMAGES must be divisible by the number of context conditions."
+        );
       }
 
-      return order.slice(0, totalTrials);
+      const balancedPool = CONTEXT_CONDITION_IDS.flatMap(function(conditionId) {
+        return Array(repetitionsPerCondition).fill(conditionId);
+      });
+
+      const order = shuffle(balancedPool);
+      const counts = countConditionOccurrences(order);
+
+      CONTEXT_CONDITION_IDS.forEach(function(conditionId) {
+        if (counts[conditionId] !== repetitionsPerCondition) {
+          throw new Error(
+            `Condition balancing failed for ${conditionId}: ` +
+            `${counts[conditionId]} instead of ${repetitionsPerCondition}.`
+          );
+        }
+      });
+
+      return order;
+    }
+
+    function countConditionOccurrences(order) {
+      return order.reduce(function(counts, conditionId) {
+        counts[conditionId] = (counts[conditionId] || 0) + 1;
+        return counts;
+      }, {});
     }
 
     function buildTrialPlan(images, conditions) {
@@ -2714,6 +2751,7 @@
         participant: participant,
         image_order: imageOrder,
         condition_order: conditionOrder,
+        condition_counts: countConditionOccurrences(conditionOrder),
         trial_plan: trialPlan,
         current_trial_index: currentTrialIndex,
         completed_trials: trialResults,
